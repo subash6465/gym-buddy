@@ -2,6 +2,15 @@
 
 An Expo and React Native prototype for tracking meals, workouts, water, weight, and goal progress.
 
+[Preview](#preview) · [Accounts](#accounts-and-first-time-setup) · [Coach and meal estimates](#ai-provider-and-meal-estimates) · [Workout logging](#plan-based-workout-logging) · [Data and checks](#data-and-checks) · [API configuration](#api-configuration-and-deployment) · [Component map and review](docs/security-and-operations.md)
+
+| Screen | What you can do |
+| --- | --- |
+| Today | See progress against the saved guides, log water and steps, and review daily activity. |
+| Log and History | Record meals, workout sets or individual exercises, water, steps and weight. Review and edit eligible entries in History. |
+| Plan and You | Follow the seven-day schedule, review nutrition guidance, update account details, swap AI providers and approve revised guides. |
+| Coach and Reviews | Ask about logged activity or past review periods. Proposed changes require user confirmation. Weekly and monthly reviews summarize logged activity. |
+
 ## Preview
 
 1. Install Node.js 22.13 or newer (Node.js 24 is used in CI) and run `npm ci`.
@@ -78,9 +87,9 @@ Run `npm run check` for lint (zero warnings), typecheck, and tests. Run `npm run
 
 Copy `.env.example` to an ignored `.env` for server settings. Set `EXPO_PUBLIC_API_URL` in `.env.local` for local Expo previews or in the build environment for installable apps. Values embedded in an Expo build require a rebuild when changed. Only the API address is public; encryption secrets and provider keys belong on the API server.
 
-Set `CORS_ORIGINS` to a comma-separated list of exact web origins (for example, `https://gym.example.com`) when hosting the web app separately from the API. Localhost preview origins remain allowed. Native clients do not need CORS. The API bounds JSON requests in bytes, rejects malformed JSON with a 400 response, and hides unexpected internal errors.
+Set `CORS_ORIGINS` to a comma-separated list of exact web origins (for example, `https://gym.example.com`) when hosting the web app separately from the API. Localhost preview origins remain allowed. Native clients may omit the origin. The API rejects browser writes from other origins and validates the account before parsing AI requests. See [API and release review](docs/security-and-operations.md) for the request limits, security assumptions, and release checks.
 
-Account creation, sign-in, and key verification share a limit of 60 requests per connection address in 10 minutes. AI operations share a limit of 30 requests per authenticated session per minute. These limits are process-local; use shared gateway limits for multiple instances. Forwarded IP headers are deliberately not trusted, so requests behind a reverse proxy share its address for account limits. Configure gateway limits before exposing a public deployment.
+Account creation, sign-in, and key verification share a limit of 60 requests per connection address in 10 minutes. AI operations share a limit of 30 requests per authenticated account per minute across its sessions. These limits are process-local. Forwarded IP headers are deliberately not trusted, so requests behind a reverse proxy share its address for account limits. Configure gateway limits before exposing a public deployment or running multiple instances.
 
 See [the cleanup audit](docs/codebase-audit.md) for completed improvements, remaining production work, and the limits of local verification.
 
@@ -100,7 +109,7 @@ The selected AI provider proposes nutrition during onboarding, explicit profile 
 
 Structured health conditions include diabetes, high cholesterol, kidney disease and other dietary medical needs. Optional clinician-provided values are entered by the user; the app does not verify their provenance. They take priority over AI and are never silently adjusted. For diabetes, kidney disease, special dietary care and other sensitive medical contexts, missing numeric targets show **clinician guidance needed**. Partial clinician macro plans do not receive invented complementary macros. General saturated-fat ceilings use 6% of energy for high cholesterol, versus 10% otherwise, pending individual clinician advice. Total sugar and added sugar are different measurements; added sugar does not cover all WHO free sugars.
 
-New meal estimates include added sugar and saturated fat only when supported by the meal description/photo. Missing values remain unknown, including in daily totals when any meal lacks them; historical meals are not backfilled with zero. A four-week interval or at least 5% weight change prompts an explicit review. Changing health conditions or clinician values requires a new profile-and-plan preview. Previews expire after ten minutes, are account-bound and single-use, and become invalid if the saved profile or plan changes. Restarting the API discards pending previews. Rejection or leaving the preview makes no account change.
+New meal estimates include added sugar and saturated fat only when supported by the meal description/photo. Missing values remain unknown, including in daily totals when any meal lacks them; historical meals are not backfilled with zero. A four-week interval or at least 5% weight change prompts an explicit review. Changing health conditions or clinician values requires a new profile-and-plan preview. Previews expire after ten minutes, are account-bound and single-use, and become invalid if the saved profile or plan changes. The API keeps up to 512 pending previews across the three approval flows and removes the oldest first at capacity. Restarting the API discards pending previews. Rejection or leaving the preview makes no account change.
 
 Reference bounds use the [National Academies adult macro distribution ranges](https://www.ncbi.nlm.nih.gov/books/NBK610333/), [EFSA fibre reference](https://www.efsa.europa.eu/en/press/news/nda100326), [FDA added-sugar information](https://www.fda.gov/food/nutrition-facts-label/added-sugars-nutrition-facts-label), and [AHA saturated-fat guidance](https://www.heart.org/en/healthy-living/healthy-eating/eat-smart/fats/saturated-fats). These are general guardrails, not disease treatment recommendations. The fibre upper bound of 40 g is an app suggestion bound, not a tolerable upper intake limit. The app does not invent micronutrient or supplement prescriptions.
 

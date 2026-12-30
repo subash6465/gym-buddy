@@ -3,7 +3,7 @@ import { mealInstructions } from './meal-instructions.mjs';
 import { stageProfilePlan, takeProfilePlan } from './profile-approval.mjs';
 import { mealSchema as schema, validateMealNutrition } from './meal-nutrition.mjs';
 import { createServer } from 'node:http';
-import { deleteAccount, getAccount, getAiConfig, listReviews, login, logout, register, saveAiConfig, saveOnboarding, savePlan, saveRecomputedProfile, saveReview, validateProfile } from './accounts.mjs';
+import { currentUser, deleteAccount, getAccount, getAiConfig, listReviews, login, logout, register, saveAiConfig, saveOnboarding, savePlan, saveRecomputedProfile, saveReview, validateProfile } from './accounts.mjs';
 import { generate } from './ai.mjs';
 import { requireVerifiedKey, verifyAiKey } from './ai-verification.mjs';
 import { createPlan } from './planning.mjs';
@@ -66,10 +66,14 @@ export function createApiServer({ allowedOrigins = [] } = {}) {
     const origin = req.headers.origin;
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Vary', 'Origin');
-    if (origin && (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) || allowedOrigins.includes(origin))) {
+    const allowedOrigin = origin && (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) || allowedOrigins.includes(origin));
+    if (allowedOrigin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Methods', 'POST, PUT, DELETE, OPTIONS, GET');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    }
+    if (origin && !allowedOrigin && !['GET', 'HEAD'].includes(req.method)) {
+      return send(res, 403, { error: 'This browser origin is not allowed.' });
     }
     if (req.method === 'OPTIONS') return send(res, 200, {});
     const address = req.socket.remoteAddress || 'unknown';
@@ -77,8 +81,10 @@ export function createApiServer({ allowedOrigins = [] } = {}) {
       return send(res, 429, { error: 'Too many account requests. Try again later.' });
     }
     if (req.method === 'POST' && ['/chat', '/identify-exercise', '/estimate-meal', '/onboarding/preview', '/profile/preview', '/reviews'].includes(req.url)) {
-      const session = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '')?.[1];
-      if (!limitAi(session || address)) return send(res, 429, { error: 'Too many AI requests. Try again shortly.' });
+      try {
+        const account = currentUser(req.headers.authorization);
+        if (!limitAi(account.id)) return send(res, 429, { error: 'Too many AI requests. Try again shortly.' });
+      } catch (error) { return sendError(res, error); }
     }
     if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true });
     if (req.method === 'GET' && req.url === '/account') {
