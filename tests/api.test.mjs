@@ -65,7 +65,7 @@ test('HTTP account lifecycle, provider verification, meal estimate, chat, and va
   assert.equal(meal.data.name, 'Lunch');
   assert.equal((await request('/chat', 'POST', { messages: [{ role: 'user', content: 'Hello' }], context: '{}' }, token)).data.reply, 'OK');
   for (const body of ['{', 'null', '[]']) {
-    const response = await fetch(`${base}/profile/preview`, { method: 'POST', body });
+    const response = await fetch(`${base}/profile/preview`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body });
     assert.equal(response.status, 400);
     assert.match((await response.json()).error, /valid JSON object/);
   }
@@ -84,6 +84,10 @@ test('HTTP account lifecycle, provider verification, meal estimate, chat, and va
   assert.equal((await request('/auth/login', 'POST', credentials)).response.status, 401);
   const deniedOrigin = await fetch(`${base}/health`, { headers: { Origin: 'https://untrusted.example' } });
   assert.equal(deniedOrigin.headers.get('access-control-allow-origin'), null);
+  const deniedWrite = await fetch(`${base}/verify-ai-key`, {
+    method: 'POST', headers: { Origin: 'https://untrusted.example' }, body: '{}',
+  });
+  assert.equal(deniedWrite.status, 403);
 });
 
 test('HTTP account request limits return 429 before provider work', async (t) => {
@@ -100,4 +104,30 @@ test('HTTP account request limits return 429 before provider work', async (t) =>
   const limited = await fetch(url, { method: 'POST', body: '{}' });
   assert.equal(limited.status, 429);
   await limited.text();
+});
+
+test('AI request limits follow the account across sessions and authenticate before parsing', async (t) => {
+  const { register, login } = await import('../server/accounts.mjs');
+  const email = 'rate-limit@example.test';
+  const password = 'local-test-password';
+  const apiKey = 'synthetic-provider-key';
+  const first = register(email, password, 'openai', apiKey).token;
+  const second = login(email, password, 'openai', apiKey).token;
+  const other = register('other-rate-limit@example.test', password, 'openai', apiKey).token;
+  const server = createApiServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
+  const url = `http://127.0.0.1:${server.address().port}/estimate-meal`;
+  const post = async (token) => {
+    const response = await fetch(url, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: '{',
+    });
+    await response.text();
+    return response.status;
+  };
+  assert.equal(await post('0'.repeat(64)), 401);
+  for (let attempt = 0; attempt < 30; attempt++) assert.equal(await post(first), 400);
+  assert.equal(await post(second), 429);
+  assert.equal(await post(other), 400);
 });

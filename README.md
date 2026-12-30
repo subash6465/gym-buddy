@@ -78,7 +78,7 @@ Run `npm run check` for lint (zero warnings), typecheck, and tests. Run `npm run
 
 Copy `.env.example` to an ignored `.env` for server settings. Set `EXPO_PUBLIC_API_URL` in `.env.local` for local Expo previews or in the build environment for installable apps. Values embedded in an Expo build require a rebuild when changed. Only the API address is public; encryption secrets and provider keys belong on the API server.
 
-Set `CORS_ORIGINS` to a comma-separated list of exact web origins (for example, `https://gym.example.com`) when hosting the web app separately from the API. Localhost preview origins remain allowed. Native clients do not need CORS. The API bounds JSON requests in bytes, rejects malformed JSON with a 400 response, and hides unexpected internal errors.
+Set `CORS_ORIGINS` to a comma-separated list of exact web origins (for example, `https://gym.example.com`) when hosting the web app separately from the API. Localhost preview origins remain allowed. Native clients may omit the origin. The API rejects browser writes from other origins and validates the account before parsing AI requests. See [API and release review](docs/security-and-operations.md) for the request limits, security assumptions, and release checks.
 
 Account creation, sign-in, and key verification share a limit of 60 requests per connection address in 10 minutes. AI operations share a limit of 30 requests per authenticated session per minute. These limits are process-local; use shared gateway limits for multiple instances. Forwarded IP headers are deliberately not trusted, so requests behind a reverse proxy share its address for account limits. Configure gateway limits before exposing a public deployment.
 

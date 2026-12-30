@@ -4,10 +4,14 @@ export function createRateLimiter({ limit = 60, windowMs = 60_000, maxEntries = 
   const entries = new Map();
   return (key) => {
     const time = now();
-    for (const [entryKey, entry] of entries) if (entry.expires <= time) entries.delete(entryKey);
     let entry = entries.get(key);
-    if (!entry) {
+    if (!entry && entries.size >= maxEntries) {
+      for (const [entryKey, candidate] of entries) {
+        if (candidate.expires <= time) entries.delete(entryKey);
+      }
       if (entries.size >= maxEntries) return false;
+    }
+    if (!entry || entry.expires <= time) {
       entry = { count: 0, expires: time + windowMs };
       entries.set(key, entry);
     }
